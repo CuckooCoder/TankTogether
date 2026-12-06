@@ -2,6 +2,7 @@ using System;
 using Steamworks;
 using TankTogether.M0;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using static TankTogether.Networking.SessionRoster;
 namespace TankTogether.Networking {
 // Presentation only: permissions, saves and network transitions remain in the session owners.
@@ -48,13 +49,19 @@ public sealed partial class SteamCarrySession {
   Panel(new Rect(805,150,435,405));
   GameText.RawLabel(new Rect(835,180,375,35),Ui("本地测试","Local testing"),heading);
   GameText.RawLabel(new Rect(835,230,375,75),Ui("一个人调手感、跑关卡。\n无需 Steam，不写入合作存档。","Test movement and levels solo.\nNo Steam needed. Co-op saves are untouched."),label);
-  if(GameText.RawButton(new Rect(835,323,375,54),Ui("进入关卡 · 伸缩 B","Play level · Stretch B"),button))StartLocalStretchLevel();
-  if(GameText.RawButton(new Rect(835,392,375,38),localTools?Ui("收起对照工具","Hide comparison tools"):Ui("更多测试工具…","More test tools…"),button))localTools=!localTools;
-  if(localTools){if(GameText.RawButton(new Rect(835,448,180,42),"A · "+Ui("旧版对照","Original"),button))StartLocalTest();if(GameText.RawButton(new Rect(1025,448,185,42),"B0 · "+Ui("伸缩沙盒","Sandbox"),button))StartLocalStretchLevel(false);}
+  if(GameText.RawButton(new Rect(835,300,375,49),Ui("进入关卡 · 伸缩 B","Play level · Stretch B"),button))StartLocalStretchLevel();
+  if(SceneUtility.GetBuildIndexByScenePath(SkyMuseumScenePath)>=0 && GameText.RawButton(new Rect(835,357,375,49),Ui("进入关卡 · 天空博物馆","Play level · Sky Museum"),button))SceneManager.LoadScene(SkyMuseumScenePath);
+  if(GameText.RawButton(new Rect(835,414,375,38),localTools?Ui("收起对照工具","Hide comparison tools"):Ui("更多测试工具…","More test tools…"),button))localTools=!localTools;
+  if(localTools){if(GameText.RawButton(new Rect(835,465,180,42),"A · "+Ui("旧版对照","Original"),button))StartLocalTest();if(GameText.RawButton(new Rect(1025,465,185,42),"B0 · "+Ui("伸缩沙盒","Sandbox"),button))StartLocalStretchLevel(false);}
   GUI.enabled=true;
   stretchNetwork=GameText.Toggle(new Rect(65,579,920,30),stretchNetwork,"Steam 启用伸缩实验 B（所有队友选择一致；Q/E 变高变矮）");
   if(GameText.Button(new Rect(1010,575,205,44),"退出游戏",button))Application.Quit();
   GameText.RawLabel(new Rect(65,643,1150,48),CanChooseMode?(!string.IsNullOrEmpty(status)&&status!="选择本地模拟或 Steam 好友联机。"?GameText.Translate(status):Ui("内部测试版本 · 请与队友使用相同版本","Internal test · All players must use the same build")):Ui("正在结束上一段连接，请稍候…","Closing the previous connection…"),small);
+ }
+ void DrawSkyMuseumFinish(){
+  FrontHeader(Ui("天空博物馆 · 通关","Sky Museum · Complete"),Ui("完整鱼缸已送达终点。","The tank reached the finish intact."));
+  Panel(new Rect(360,260,560,200));
+  if(GameText.RawButton(new Rect(435,333,410,52),Ui("返回主菜单","Back to main menu"),button))ReturnToLobby();
  }
  void DrawSteamEntry(){
   FrontHeader(Ui("好友合作","Play with friends"),GameText.Translate(status));

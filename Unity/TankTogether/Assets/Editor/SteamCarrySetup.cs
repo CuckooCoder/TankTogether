@@ -109,7 +109,8 @@ namespace TankTogether.Editor
         {
             if (EditorApplication.isPlaying || !File.Exists(scene)) throw new InvalidOperationException("Stop Play and create Steam scene first");
             Directory.CreateDirectory(output);
-            var result = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { scene }, locationPathName = output + "/TankTogether-Steam.exe", target = BuildTarget.StandaloneWindows64, options = BuildOptions.Development });
+            var scenes = scene == FormalWhiteboxSetup.ScenePath ? new[] { scene, SteamCarrySession.SkyMuseumScenePath } : new[] { scene };
+            var result = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = scenes, locationPathName = output + "/TankTogether-Steam.exe", target = BuildTarget.StandaloneWindows64, options = BuildOptions.Development });
             File.WriteAllText("Logs/steam-build.json", JsonUtility.ToJson(new BuildEvidence { utc = DateTime.UtcNow.ToString("O"), result = result.summary.result.ToString(), errors = result.summary.totalErrors, bytes = result.summary.totalSize }, true));
             if (result.summary.result != BuildResult.Succeeded) throw new InvalidOperationException("Steam build failed");
             File.WriteAllText(output + "/steam_appid.txt", "480\n");

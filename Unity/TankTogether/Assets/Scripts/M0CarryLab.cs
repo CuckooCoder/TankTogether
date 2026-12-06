@@ -275,6 +275,8 @@ namespace TankTogether.M0
                 cameraFocus = CameraTarget(1);
                 Message = route.useCheckpointZones && route.CurrentCheckpoint > 0 ? (route.checkpoints[route.CurrentCheckpoint].tankRestHeight > 0 ? "已恢复检查点，鱼缸已放回中央台座；按住左键抓取后继续。" : "已恢复检查点，鱼缸由队员承托；按住左键抓取后继续。") : route.checkpoints.Length > 0 ? "从黄球平台出发，前往白色标记对应的鱼缸；R 重试当前检查点。" : "黄点起始平台，面向分段桥。左键抓取后前进；R 回起点。";
             }
+            if (GetComponent<TankTogether.Networking.SteamCarrySession>()?.InSkyMuseum == true)
+                Message = "前往展台取鱼缸，再把它完整送到终点。R 重试。";
             if (DynamicRoster)
             {
                 FreezeBody(Tank, sessionPaused || !Simulate);
@@ -1136,13 +1138,16 @@ namespace TankTogether.M0
         void OnGUI()
         {
             if (ExternalControl || !Tank || GMOpen) return;
+            var session = GetComponent<TankTogether.Networking.SteamCarrySession>();
+            bool inSkyMuseum = session && session.InSkyMuseum;
+            if (inSkyMuseum && session.MenuOverlayVisible) return;
             InitStyles();
             float scale = Mathf.Min(Screen.width / 1280f, Screen.height / 720f);
             var old = GUI.matrix;
             GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, Vector3.one * scale);
             float width = Screen.width / scale, height = Screen.height / scale;
             Panel(new Rect(24, 22, 400, 87), new Color(0.035f, 0.065f, 0.09f, 0.94f));
-            GUI.Label(new Rect(42, 32, 370, 35), route ? "搬鱼缸  /  白模路线试玩" : GetComponent<M1InteractionLab>() ? "搬鱼缸  /  M1 交互实验" : "搬鱼缸  /  M0 交互实验", titleStyle);
+            GUI.Label(new Rect(42, 32, 370, 35), route ? (inSkyMuseum ? "搬鱼缸  /  天空博物馆" : "搬鱼缸  /  白模路线试玩") : GetComponent<M1InteractionLab>() ? "搬鱼缸  /  M1 交互实验" : "搬鱼缸  /  M0 交互实验", titleStyle);
             GUI.Label(new Rect(42, 73, 370, 24), "本地模拟 · 基线 " + baseline.version + " · 米", smallStyle);
             float speedRowY = 86 + LocalPlayerCount * 30;
             Panel(new Rect(width - 278, 22, 254, speedRowY + 20), new Color(0.035f, 0.065f, 0.09f, 0.94f));

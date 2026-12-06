@@ -11,6 +11,7 @@ using Unity.Collections;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 using Color = UnityEngine.Color;
 using InputCommand = TankTogether.Networking.SteamCarryProtocol.Input;
 using Snapshot = TankTogether.Networking.SteamCarryProtocol.Snapshot;
@@ -21,6 +22,8 @@ namespace TankTogether.Networking
     [DefaultExecutionOrder(-100)]
     public sealed partial class SteamCarrySession : MonoBehaviour
     {
+        public const string SkyMuseumScenePath = "Assets/SkyMuseum/Scenes/Level1_SkyMuseum_v8_EntranceAtmosphere.unity";
+        public bool InSkyMuseum => gameObject.scene.path == SkyMuseumScenePath;
         public enum EntryMode { Home, LocalTest, Steam }
         public EntryMode Mode { get; private set; } = EntryMode.Home;
         public bool PersonalDialogVisible => showSettings || showSaveMenu || showCosmetic || exitConfirmation || AtFinish || Mode==EntryMode.Home;
@@ -93,6 +96,11 @@ namespace TankTogether.Networking
         {
             // Lab builds runtime objects in its Awake; wait until every Awake completed.
             yield return null;
+            if (InSkyMuseum)
+            {
+                StartLocalStretchLevel();
+                yield break;
+            }
             InitializeSteam();
 #if !UNITY_EDITOR
             var display=PlayerPreferences.Data;bool safe=Array.IndexOf(Environment.GetCommandLineArgs(),"-safe-display")>=0;
@@ -145,6 +153,11 @@ namespace TankTogether.Networking
         }
         public void ReturnToLobby()
         {
+            if (InSkyMuseum)
+            {
+                SceneManager.LoadScene("Assets/Scenes/SteamFormalWhiteboxV1.unity");
+                return;
+            }
             ClosePersonalMenus();frontIntent=0;ClearLobbyPortraits();
             if (!Host && Running && !exitPending) { reconnectRoom=0; StartCoroutine(DepartRoom()); return; }
             if (exitPending) return;
@@ -774,7 +787,7 @@ namespace TankTogether.Networking
             if(showCosmetic){DrawCosmetic();GUI.matrix=old;return;}
             if(exitConfirmation){DrawExitConfirmation();GUI.matrix=old;return;}
             if(showSaveMenu){DrawSaveMenu();GUI.matrix=old;return;}
-            if(AtFinish){DrawFinish();GUI.matrix=old;return;}
+            if(AtFinish){if(InSkyMuseum)DrawSkyMuseumFinish();else DrawFinish();GUI.matrix=old;return;}
 
             if (Mode == EntryMode.LocalTest)
             {

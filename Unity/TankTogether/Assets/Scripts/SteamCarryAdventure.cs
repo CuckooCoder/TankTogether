@@ -99,6 +99,13 @@ namespace TankTogether.Networking
         }
         void OnRouteFinished()
         {
+            if(InSkyMuseum && Mode==EntryMode.LocalTest)
+            {
+                lab.ReleaseLocalControl();
+                lab.SetSessionPaused(true);
+                phase=SteamCarryProtocol.Phase.Finished;
+                return;
+            }
             if(!Host||!IsPlaying||progress?.run?.finished!=true)return;
             resetVote.Cancel();Capture(false);lab.SetSessionPaused(true);phase=SteamCarryProtocol.Phase.Finished;
             byte mask=0;for(int i=0;i<4;i++)if(connected[i]&&lab.Players[i].active)mask|=(byte)(1<<i);
