@@ -11,7 +11,6 @@ using Unity.Collections;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.SceneManagement;
 using Color = UnityEngine.Color;
 using InputCommand = TankTogether.Networking.SteamCarryProtocol.Input;
 using Snapshot = TankTogether.Networking.SteamCarryProtocol.Snapshot;
@@ -26,9 +25,9 @@ namespace TankTogether.Networking
         public bool InSkyMuseum => gameObject.scene.path == SkyMuseumScenePath;
         public enum EntryMode { Home, LocalTest, Steam }
         public EntryMode Mode { get; private set; } = EntryMode.Home;
-        public bool PersonalDialogVisible => showSettings || showSaveMenu || showCosmetic || exitConfirmation || AtFinish || Mode==EntryMode.Home;
+        public bool PersonalDialogVisible => switchingScene || showCoopMapMenu || showSettings || showSaveMenu || showCosmetic || exitConfirmation || AtFinish || Mode==EntryMode.Home;
         public bool MenuOverlayVisible => PersonalDialogVisible || Mode==EntryMode.Steam&&!captured;
-        public bool CanChooseMode => !busy && !leaving && net == null && !lobby.HasValue;
+        public bool CanChooseMode => !switchingScene && !busy && !leaving && net == null && !lobby.HasValue;
         public M0CarryLab lab;
         public uint appId = 480;
         const string InputMessage = "tt.input.1", StateMessage = "tt.state.1", WelcomeMessage = "tt.welcome.1", AckMessage = "tt.ack.1";
@@ -96,6 +95,7 @@ namespace TankTogether.Networking
         {
             // Lab builds runtime objects in its Awake; wait until every Awake completed.
             yield return null;
+            if (ResumeSceneTransfer()) yield break;
             if (InSkyMuseum)
             {
                 StartLocalStretchLevel();
@@ -148,14 +148,20 @@ namespace TankTogether.Networking
         }
         void ClosePersonalMenus()
         {
-            if(displayPending)RestoreDisplay();showSettings=showCosmetic=showSaveMenu=exitConfirmation=exitSaveFailed=discardExitConfirmed=false;
+            if(displayPending)RestoreDisplay();showCoopMapMenu=false;showSettings=showCosmetic=showSaveMenu=exitConfirmation=exitSaveFailed=discardExitConfirmed=false;
             bindingIndex=bindingCandidate=-1;restoreKeysConfirm=false;DestroyPreview();
         }
         public void ReturnToLobby()
         {
-            if (InSkyMuseum)
+            if (switchingScene) return;
+            if (leaving)
             {
-                SceneManager.LoadScene("Assets/Scenes/SteamFormalWhiteboxV1.unity");
+                Mode = EntryMode.Home;
+                return;
+            }
+            if (InSkyMuseum && Mode == EntryMode.LocalTest)
+            {
+                SwitchScene(HomeScenePath, home: true);
                 return;
             }
             ClosePersonalMenus();frontIntent=0;ClearLobbyPortraits();
@@ -170,6 +176,7 @@ namespace TankTogether.Networking
             lab.ExternalControl = true;
             lab.Testing = true;
             if (net != null || lobby.HasValue || busy) Leave("已返回大厅。");
+            else if (InSkyMuseum) { status = "已返回大厅。"; SwitchScene(HomeScenePath, home: true); }
             else {
                 Capture(false);
                 FreezeProxy();
@@ -258,7 +265,8 @@ namespace TankTogether.Networking
                 roomToken = Guid.NewGuid().ToString("N");
                 var room = result.Value;
                 if (!room.SetPublic() || !room.SetJoinable(true) ||
-                    !room.SetData("game", Compatibility) || !room.SetData("token", roomToken) || !room.SetData("host", SteamClient.SteamId.ToString()))
+                    !room.SetData(MapLobbyKey, RoomMap) || !room.SetData("game", Compatibility) ||
+                    !room.SetData("token", roomToken) || !room.SetData("host", SteamClient.SteamId.ToString()))
                     throw new InvalidOperationException("房间属性设置失败");
                 ConfigureNetwork();
                 roster.Begin(SteamClient.SteamId.Value);
@@ -289,20 +297,44 @@ namespace TankTogether.Networking
                 if (quitting || op != operation) { result?.Leave(); return; }
                 if (!result.HasValue) throw new InvalidOperationException("无法加入，请检查房间号、空位和 Steam 网络");
                 lobby = result;
-                if (result.Value.GetData("game") != Compatibility) throw new InvalidOperationException("房间的程序或物理参数版本不同，请双方使用同一测试包");
-                roomToken = result.Value.GetData("token");
-                if (roomToken.Length != 32) throw new InvalidOperationException("房间数据不完整，请重新加入");
-                if (result.Value.Owner.Id == SteamClient.SteamId || result.Value.Owner.Id.ToString() != result.Value.GetData("host")) throw new InvalidOperationException("原房主已离开，请重新建房");
-                ConfigureNetwork();
-                transport.targetSteamId = result.Value.Owner.Id;
-                if (!net.StartClient()) throw new InvalidOperationException("Steam 客户端启动失败");
-                RegisterMessages();
-                connectAt = Time.unscaledTime;
-                status = "已进入房间，正在建立 Steam 游戏连接…";
-                Log("client_connecting");
+                var map = GetLobbyMap(result.Value.GetData(MapLobbyKey));
+                if (map != RoomMap)
+                {
+                    ValidateLobbyHost(result.Value);
+                    SwitchScene(map == MuseumMap ? SkyMuseumScenePath : HomeScenePath, result.Value);
+                }
+                else ConnectJoinedRoom(result.Value);
             }
-            catch (Exception e) { status = "加入失败：" + e.Message; Log("join_error " + e.Message); Leave(status); }
+            catch (Exception e) { JoinFailed(e); }
             finally { if (op == operation) busy = false; }
+        }
+        SteamId ValidateLobbyHost(Lobby room)
+        {
+            var owner = room.Owner.Id;
+            if (owner == SteamClient.SteamId || owner.ToString() != room.GetData("host"))
+                throw new InvalidOperationException("原房主已离开，请重新建房");
+            return owner;
+        }
+        void ConnectJoinedRoom(Lobby room)
+        {
+            if (!initialized || GetLobbyMap(room.GetData(MapLobbyKey)) != RoomMap || room.GetData("game") != Compatibility)
+                throw new InvalidOperationException("房间的程序或物理参数版本不同，请双方使用同一测试包");
+            roomToken = room.GetData("token");
+            if (roomToken.Length != 32) throw new InvalidOperationException("房间数据不完整，请重新加入");
+            var owner = ValidateLobbyHost(room);
+            ConfigureNetwork();
+            transport.targetSteamId = owner;
+            if (!net.StartClient()) throw new InvalidOperationException("Steam 客户端启动失败");
+            RegisterMessages();
+            connectAt = Time.unscaledTime;
+            status = "已进入房间，正在建立 Steam 游戏连接…";
+            Log("client_connecting");
+        }
+        void JoinFailed(Exception e)
+        {
+            status = "加入失败：" + e.Message;
+            Log("join_error " + e.Message);
+            Leave(status);
         }
         void OnConnected(ulong id)
         {
@@ -546,7 +578,7 @@ namespace TankTogether.Networking
         void OnInviteAccepted(Lobby invited, SteamId friend)
         {
             if (lobby.HasValue && lobby.Value.Id == invited.Id) return;
-            if (Mode == EntryMode.LocalTest || Running || busy || leaving || net != null) {
+            if (Mode == EntryMode.LocalTest || switchingScene || Running || busy || leaving || net != null) {
                 queuedInvite = invited.Id.ToString();
                 status = "收到好友邀请；返回大厅后可在 Steam 联机中加入。";
                 if (Mode == EntryMode.LocalTest) lab.ReleaseLocalControl();
@@ -558,6 +590,7 @@ namespace TankTogether.Networking
         }
         void Update()
         {
+            if (switchingScene) return;
             if((Mode!=EntryMode.Steam||!Running||IsPlaying||AtFinish)&&Array.Exists(lobbyPortraits,p=>p!=null))ClearLobbyPortraits();
             UpdatePersonalSettings();
             RefreshCosmetics();
@@ -740,6 +773,7 @@ namespace TankTogether.Networking
             initialized = SteamClient.IsValid;
             if (Mode == EntryMode.Steam) InitializeSteam();
             status = message; leaving = false;
+            if (InSkyMuseum && Mode == EntryMode.Home) SwitchScene(HomeScenePath, home: true);
         }
         void OnDestroy()
         {
@@ -750,7 +784,7 @@ namespace TankTogether.Networking
             SteamFriends.OnGameLobbyJoinRequested -= OnInviteAccepted; SteamFriends.OnGameOverlayActivated -= OnOverlay;
             if (SteamClient.IsValid) lobby?.Leave(); lobby = null;
             if (net != null) { net.OnClientDisconnectCallback -= OnDisconnected; net.Shutdown(); Destroy(net.gameObject); }
-            if (SteamClient.IsValid) SteamClient.Shutdown();
+            if (!switchingScene && SteamClient.IsValid) SteamClient.Shutdown();
             Cursor.lockState = CursorLockMode.None; Cursor.visible = true;
             if (font) Destroy(font);
         }
@@ -758,7 +792,14 @@ namespace TankTogether.Networking
         {
             if(Host)PersistRun();
             quitting = true; operation++;
-            if (SteamClient.IsValid) lobby?.Leave(); lobby = null;
+            if (SteamClient.IsValid)
+            {
+                lobby?.Leave();
+                pendingSceneTransfer?.room?.Leave();
+            }
+            lobby = null;
+            pendingSceneTransfer = null;
+            switchingScene = false;
             if (net != null) { net.OnClientConnectedCallback -= OnConnected; net.OnClientDisconnectCallback -= OnDisconnected; }
         }
         void Styles()
@@ -783,11 +824,13 @@ namespace TankTogether.Networking
             GUI.matrix = Matrix4x4.TRS(offset, Quaternion.identity, Vector3.one * scale);
             if(MenuOverlayVisible||Mode==EntryMode.Home){var tint=GUI.color;GUI.color=new Color(.015f,.025f,.035f,.92f);GUI.DrawTexture(new Rect(-offset.x/scale,-offset.y/scale,Screen.width/scale,Screen.height/scale),Texture2D.whiteTexture);GUI.color=tint;}
             textInputFocused=GUI.GetNameOfFocusedControl()=="save-name" || GUI.GetNameOfFocusedControl()=="room-code";
+            if(switchingScene){FrontHeader(Ui("正在加载地图…","Loading map…"),"");GUI.matrix=old;return;}
+            if(showCoopMapMenu){DrawCoopMapMenu();GUI.matrix=old;return;}
             if(showSettings){DrawSettings();GUI.matrix=old;return;}
             if(showCosmetic){DrawCosmetic();GUI.matrix=old;return;}
             if(exitConfirmation){DrawExitConfirmation();GUI.matrix=old;return;}
             if(showSaveMenu){DrawSaveMenu();GUI.matrix=old;return;}
-            if(AtFinish){if(InSkyMuseum)DrawSkyMuseumFinish();else DrawFinish();GUI.matrix=old;return;}
+            if(AtFinish){if(Mode==EntryMode.LocalTest)DrawSkyMuseumFinish();else DrawFinish();GUI.matrix=old;return;}
 
             if (Mode == EntryMode.LocalTest)
             {

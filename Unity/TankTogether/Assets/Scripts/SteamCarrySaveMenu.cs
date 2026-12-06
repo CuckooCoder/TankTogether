@@ -42,7 +42,7 @@ namespace TankTogether.Networking
         void DrawSaveMenu()
         {
             Panel(new Rect(110,70,1060,590));
-            GameText.Label(new Rect(140,90,950,40),createAfterSelecting?"选择存档并创建房间":"房主的五个冒险存档",heading);
+            GameText.RawLabel(new Rect(140,90,950,40),RoomMapName+" · "+GameText.Translate(createAfterSelecting?"选择存档并创建房间":"房主的五个冒险存档"),heading);
             for(int i=0;i<5;i++) {
                 var save=saveSlots[i];string title=save?.success==true?SaveDisplayName(save.progress.displayName,i+1):save?.status==CoopCampaignSave.Status.Missing?GameText.Translate("空存档"): GameText.Translate("读取异常");
                 if(GameText.RawButton(new Rect(140,150+i*82,290,70),(saveMenuSlot==i+1?"✓ ":"")+(i+1)+" · "+title+(save?.success==true?"\n"+CheckpointDisplay(save.progress.checkpointId)+" · "+Duration(save.progress.run?.seconds??0)+" · "+GameText.Translate(save.progress.run?.finished==true?"已通关":"冒险中"):""),button)){

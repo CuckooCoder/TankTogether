@@ -40,23 +40,32 @@ public sealed partial class SteamCarrySession {
   GameText.RawLabel(new Rect(70,177,680,40),Ui("开始合作冒险","Start a co-op adventure"),heading);
   GameText.RawLabel(new Rect(70,230,680,58),Ui("三人合作。房主选择存档，两位队友加入。\n共同进度保存在房主账号下。","Three-player co-op. The host chooses a save and two guests join.\nShared progress belongs to the host."),label);
   GUI.enabled=CanChooseMode;
-  if(GameText.RawButton(new Rect(70,315,325,66),Ui("创建游戏","Create game"),button))BeginCreateFlow();
+  if(GameText.RawButton(new Rect(70,315,325,66),Ui("创建游戏","Create game"),button))showCoopMapMenu=true;
   if(GameText.RawButton(new Rect(415,315,335,66),Ui("加入游戏","Join game"),button))BeginJoinFlow();
   if(GameText.Button(new Rect(70,405,325,46),"个人设置",button))OpenSettings();
   if(GameText.Button(new Rect(415,405,335,46),"角色装扮",button))OpenCosmetic();
   if(reconnectRoom!=0){if(GameText.RawButton(new Rect(70,478,680,48),Ui("重试上次房间（须原房主仍在线）","Retry last room (host must still be online)"),FrontSmallButton))RetryLastRoom();}
-  else GameText.RawLabel(new Rect(70,478,680,50),Ui("创建：选择存档 → 邀请好友 → 准备 → 出发","Create: choose save → invite friends → ready → start"),small);
+  else GameText.RawLabel(new Rect(70,478,680,50),Ui("选择地图和存档 → 邀请好友 → 准备 → 出发","Choose a map and save → invite friends → ready → start"),small);
   Panel(new Rect(805,150,435,405));
   GameText.RawLabel(new Rect(835,180,375,35),Ui("本地测试","Local testing"),heading);
   GameText.RawLabel(new Rect(835,230,375,75),Ui("一个人调手感、跑关卡。\n无需 Steam，不写入合作存档。","Test movement and levels solo.\nNo Steam needed. Co-op saves are untouched."),label);
   if(GameText.RawButton(new Rect(835,300,375,49),Ui("进入关卡 · 伸缩 B","Play level · Stretch B"),button))StartLocalStretchLevel();
-  if(SceneUtility.GetBuildIndexByScenePath(SkyMuseumScenePath)>=0 && GameText.RawButton(new Rect(835,357,375,49),Ui("进入关卡 · 天空博物馆","Play level · Sky Museum"),button))SceneManager.LoadScene(SkyMuseumScenePath);
+  if(MuseumIsAvailable && GameText.RawButton(new Rect(835,357,375,49),Ui("进入关卡 · 天空博物馆","Play level · Sky Museum"),button))SceneManager.LoadScene(SkyMuseumScenePath);
   if(GameText.RawButton(new Rect(835,414,375,38),localTools?Ui("收起对照工具","Hide comparison tools"):Ui("更多测试工具…","More test tools…"),button))localTools=!localTools;
   if(localTools){if(GameText.RawButton(new Rect(835,465,180,42),"A · "+Ui("旧版对照","Original"),button))StartLocalTest();if(GameText.RawButton(new Rect(1025,465,185,42),"B0 · "+Ui("伸缩沙盒","Sandbox"),button))StartLocalStretchLevel(false);}
   GUI.enabled=true;
   stretchNetwork=GameText.Toggle(new Rect(65,579,920,30),stretchNetwork,"Steam 启用伸缩实验 B（所有队友选择一致；Q/E 变高变矮）");
   if(GameText.Button(new Rect(1010,575,205,44),"退出游戏",button))Application.Quit();
   GameText.RawLabel(new Rect(65,643,1150,48),CanChooseMode?(!string.IsNullOrEmpty(status)&&status!="选择本地模拟或 Steam 好友联机。"?GameText.Translate(status):Ui("内部测试版本 · 请与队友使用相同版本","Internal test · All players must use the same build")):Ui("正在结束上一段连接，请稍候…","Closing the previous connection…"),small);
+ }
+ void DrawCoopMapMenu(){
+  FrontHeader(Ui("创建游戏 · 选择地图","Create game · Choose a map"),Ui("选择地图后，再选择该地图的冒险存档。","Choose a map, then pick a save for it."));
+  Panel(new Rect(340,195,600,330));
+  if(GameText.RawButton(new Rect(390,235,500,60),Ui("正式白盒","Whitebox"),button))ChooseCoopMap(WhiteboxMap);
+  GUI.enabled=MuseumIsAvailable;
+  if(GameText.RawButton(new Rect(390,310,500,60),Ui("天空博物馆","Sky Museum"),button))ChooseCoopMap(MuseumMap);
+  GUI.enabled=true;
+  if(GameText.RawButton(new Rect(390,426,500,45),Ui("返回","Back"),button))showCoopMapMenu=false;
  }
  void DrawSkyMuseumFinish(){
   FrontHeader(Ui("天空博物馆 · 通关","Sky Museum · Complete"),Ui("完整鱼缸已送达终点。","The tank reached the finish intact."));
@@ -75,7 +84,7 @@ public sealed partial class SteamCarrySession {
   GUI.enabled=available&&ulong.TryParse(roomInput.Trim(),out ulong parsed)&&parsed>0;
   if(GameText.Button(new Rect(905,349,150,46),"加入房间",button)){roomInput=roomInput.Trim();JoinRoom();}GUI.enabled=available;
   if(!string.IsNullOrEmpty(queuedInvite)&&GameText.Button(new Rect(225,415,830,42),"加入刚才邀请的房间",button)){roomInput=queuedInvite;queuedInvite="";JoinRoom();}
-  if(GameText.Button(new Rect(225,477,400,42),"创建房间 · 选择存档",button)){frontIntent=1;OpenSaveMenu();createAfterSelecting=true;}
+  if(GameText.RawButton(new Rect(225,477,400,42),Ui("创建房间 · 选择地图","Create room · Choose a map"),button))showCoopMapMenu=true;
   if(GameText.Button(new Rect(645,477,410,42),"管理 / 选择五个存档",button)){frontIntent=3;OpenSaveMenu();}
   GUI.enabled=true;
   if(!initialized&&!busy&&!leaving&&GameText.Button(new Rect(225,415,830,42),"重新连接 Steam",button))RetryFrontSteam();
@@ -84,7 +93,7 @@ public sealed partial class SteamCarrySession {
  }
  void DrawRoomLobby(){
   bool loading=phase==SteamCarryProtocol.Phase.Preparing;
-  FrontHeader(Ui("好友大厅","Friends lobby")+"  ·  "+PlayerCount+" / "+RequiredPlayers,Ui("邀请好友 → 两位队友准备 → 房主开始","Invite friends → both guests ready → host starts"));
+  FrontHeader(Ui("好友大厅","Friends lobby")+"  ·  "+RoomMapName+"  ·  "+PlayerCount+" / "+RequiredPlayers,Ui("邀请好友 → 两位队友准备 → 房主开始","Invite friends → both guests ready → host starts"));
   for(int i=0;i<RequiredPlayers;i++){
    float x=40+(1200-RequiredPlayers*291-(RequiredPlayers-1)*12)/2f+i*303;Panel(new Rect(x,148,291,300));
    bool present=connected[i];string name=present?(Host?PeerName(i):adventureInfo?.names?[i]??("P"+(i+1))):Ui("等待加入","Waiting for player");

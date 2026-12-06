@@ -19,8 +19,9 @@ namespace TankTogether.Networking
         }
         void HandleMenuEscape()
         {
-            if(Keyboard.current==null||!Keyboard.current.escapeKey.wasPressedThisFrame||bindingCancelFrame==Time.frameCount)return;
-            if(showSettings){if(displayPending)RestoreDisplay();else if(bindingIndex<0)showSettings=false;}
+            if(switchingScene||Keyboard.current==null||!Keyboard.current.escapeKey.wasPressedThisFrame||bindingCancelFrame==Time.frameCount)return;
+            if(showCoopMapMenu)showCoopMapMenu=false;
+            else if(showSettings){if(displayPending)RestoreDisplay();else if(bindingIndex<0)showSettings=false;}
             else if(exitConfirmation)exitConfirmation=exitSaveFailed=discardExitConfirmed=false;
             else if(showCosmetic){showCosmetic=false;DestroyPreview();}
             else if(showSaveMenu)CloseSaveMenu();
